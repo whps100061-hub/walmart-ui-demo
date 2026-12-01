@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from forecasting.data_io import MODELS
-from forecasting.intervals import columns as interval_columns,frame_alpha,quantiles,label
+from forecasting.intervals import columns as interval_columns,frame_alpha,quantiles,mis_table
 
 GROUPS=['整體','X','Y','Z']
 COLORS={'HW':'#3977cb','LGBM':'#ce8a20','LSTM':'#169786'}
@@ -34,6 +34,7 @@ def matrix(predictions,history=None,start=None,weeks=13,history_weeks=12,height=
         dates=sorted(frame.Date.unique());start=start or dates[0]
         target_dates=[d for d in dates if d>=start][:weeks]
         frame=frame[frame.Date.isin(target_dates)]
+    scores=mis_table(frame)
     for row,group in enumerate(GROUPS,1):
         axis_name='yaxis'+('' if row==1 else str((row-1)*3+1))
         domain=fig.layout[axis_name].domain
@@ -42,6 +43,14 @@ def matrix(predictions,history=None,start=None,weeks=13,history_weeks=12,height=
         for col,(model,label) in enumerate(MODELS.items(),1):
             sample=frame if group=='整體' or frame.empty else frame[frame.XYZ==group]
             axis=(row-1)*3+col;suffix='' if axis==1 else str(axis)
+            score=scores[(scores['分群']==group)&(scores['模型']==model)] if not scores.empty else scores
+            metric=score.iloc[0] if not score.empty else None
+            text=(f'MIS ${metric["MIS"]:,.2f} · n={int(metric["MIS共同樣本數"]):,}'
+                  if metric is not None and pd.notna(metric['MIS']) else 'MIS — 無法評估')
+            fig.add_annotation(x=.02,y=.98,xref=f'x{suffix} domain',yref=f'y{suffix} domain',
+                xanchor='left',yanchor='top',text=text,showarrow=False,
+                bgcolor='rgba(255,255,255,.90)',borderpad=2,font={'size':10,'color':'#24415d'},
+                hovertext='MIS 越低越好；按目前日期、門市、部門的三模型共同有效樣本逐筆平均。')
             if sample.empty or f'P50_{model}' not in sample:
                 # Plotly drops unused axes; an all-null trace keeps the empty panel visible.
                 fig.add_trace(go.Scatter(x=[None],y=[None],showlegend=False,hoverinfo='skip'),row=row,col=col)
